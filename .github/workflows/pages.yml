@@ -3,10 +3,14 @@ name: pages
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - index.html
+      - assets/**
+      - .nojekyll
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -28,6 +32,22 @@ jobs:
           cache: npm
       - run: npm install --no-audit --no-fund
       - run: npm run build:pages
+      - name: Put the site where branch Pages can see it
+        run: |
+          cp dist-pages/index.html index.html
+          rm -rf assets
+          mkdir -p assets
+          cp dist-pages/assets/* assets/
+          touch .nojekyll
+          git config user.email "woeman@users.noreply.github.com"
+          git config user.name "woeman"
+          git add index.html assets .nojekyll
+          if git diff --cached --quiet; then
+            echo "pages files unchanged"
+          else
+            git commit -m "Update the files GitHub Pages serves from main."
+            git push
+          fi
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist-pages

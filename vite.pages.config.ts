@@ -11,7 +11,7 @@ function rebaseAbsoluteUrls(): Plugin {
     enforce: "pre",
     transform(code, id) {
       if (!id.replaceAll("\\", "/").endsWith("/src/styles.css")) return;
-      return code.replaceAll('url("/', `url("${base}`);
+      return code.replaceAll('url("/fonts/', 'url("/vassalia-easy/public/fonts/');
     },
   };
 }
@@ -19,6 +19,9 @@ function rebaseAbsoluteUrls(): Plugin {
 export default defineConfig({
   root: fileURLToPath(new URL("./pages-site", import.meta.url)),
   base,
+  define: {
+    "import.meta.env.VITE_ASSET_ROOT": JSON.stringify("/vassalia-easy/public/"),
+  },
   publicDir: fileURLToPath(new URL("./public", import.meta.url)),
   build: {
     outDir: fileURLToPath(new URL("./dist-pages", import.meta.url)),

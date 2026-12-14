@@ -37,7 +37,8 @@ import { MapBoard } from "./map-board";
 const SAVE = "vassalia-easy.v1";
 
 function pub(path: string) {
-  return `${import.meta.env.BASE_URL}${path.replace(/^\//, "")}`;
+  const root = import.meta.env.VITE_ASSET_ROOT || import.meta.env.BASE_URL;
+  return `${root}${path.replace(/^\//, "")}`;
 }
 
 type Screen =
