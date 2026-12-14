@@ -36,6 +36,10 @@ import { MapBoard } from "./map-board";
 
 const SAVE = "vassalia-easy.v1";
 
+function pub(path: string) {
+  return `${import.meta.env.BASE_URL}${path.replace(/^\//, "")}`;
+}
+
 type Screen =
   | { name: "title" }
   | { name: "maps" }
@@ -142,7 +146,7 @@ function Title({ save, onPlay, onContinue }: { save: Game | null; onPlay: () => 
   const mid = save && !save.over;
   return (
     <div className="fixed inset-0 bg-jade-deep text-ink">
-      <img src="/vassalia/ui/hero.jpg" alt="" className="absolute inset-0 h-full w-full object-cover" />
+      <img src={pub("/vassalia/ui/hero.jpg")} alt="" className="absolute inset-0 h-full w-full object-cover" />
       <div className="absolute inset-0 bg-linear-to-t from-jade-deep via-jade-deep/75 to-jade-deep/25" />
       <div className="relative flex h-full flex-col justify-end px-6 pt-16 pb-10">
         <p className="kicker">Eight years on a real map</p>
@@ -179,7 +183,7 @@ function Maps({ onBack, onPick }: { onBack: () => void; onPick: (id: string) => 
             className="relative h-44 overflow-hidden rounded-2xl text-left shadow-lg"
             data-testid={`map-${c.id}`}
           >
-            <img src={`/vassalia/covers/${c.id}.webp`} alt="" className="absolute inset-0 h-full w-full object-cover" />
+            <img src={pub(`/vassalia/covers/${c.id}.webp`)} alt="" className="absolute inset-0 h-full w-full object-cover" />
             <span className="absolute inset-0 bg-linear-to-t from-jade-deep via-jade-deep/35 to-transparent" />
             <span className="absolute inset-x-0 bottom-0 flex flex-col gap-1 p-4">
               {c.note && <span className="kicker">{c.note}</span>}
@@ -201,7 +205,7 @@ function Houses({ camp, onBack, onPick }: { camp: Campaign; onBack: () => void; 
       kicker={camp.title}
       title="Pick your house"
       onBack={onBack}
-      backdrop={`/vassalia/titles/${camp.id}.webp`}
+      backdrop={pub(`/vassalia/titles/${camp.id}.webp`)}
     >
       <p className="mb-4 text-muted">Each house starts in its old capital, with two neighbouring lands.</p>
       <div className="grid gap-3">
@@ -213,7 +217,7 @@ function Houses({ camp, onBack, onPick }: { camp: Campaign; onBack: () => void; 
             className="flex items-center gap-3 rounded-2xl bg-jade-panel/90 p-3 text-left shadow-[inset_0_0_0_1px_rgba(201,166,91,0.28)]"
             data-testid={`house-${h.id}`}
           >
-            <img src={`/vassalia/crests/${h.id}.webp`} alt="" className="size-16 shrink-0 object-contain" />
+            <img src={pub(`/vassalia/crests/${h.id}.webp`)} alt="" className="size-16 shrink-0 object-contain" />
             <span>
               <span className="block font-display text-lg" style={{ color: h.col }}>
                 {h.name}
@@ -240,7 +244,7 @@ function Guides({
   onPick: (id: string) => void;
 }) {
   return (
-    <ScreenShell kicker={house.name} title="Choose one helper" onBack={onBack} backdrop={`/vassalia/titles/${camp.id}.webp`}>
+    <ScreenShell kicker={house.name} title="Choose one helper" onBack={onBack} backdrop={pub(`/vassalia/titles/${camp.id}.webp`)}>
       <p className="mb-4 text-muted">
         In the full game you hire a whole council. Here you pick one person. They give you a single bonus.
       </p>
@@ -254,7 +258,7 @@ function Guides({
             data-testid={`guide-${g.id}`}
           >
             <img
-              src={`/vassalia/people/${g.slug}.webp`}
+              src={pub(`/vassalia/people/${g.slug}.webp`)}
               alt=""
               className="size-20 shrink-0 rounded-xl object-cover object-top"
             />
@@ -413,7 +417,7 @@ function Play({
             className="flex shrink-0 items-center gap-1.5 rounded-full py-1 pr-3 pl-1"
             style={{ boxShadow: `inset 0 0 0 1px ${i === fi ? "var(--color-gold-bright)" : "rgba(201,166,91,0.3)"}` }}
           >
-            <img src={`/vassalia/crests/${f.hid}.webp`} alt="" className="size-7 object-contain" />
+            <img src={pub(`/vassalia/crests/${f.hid}.webp`)} alt="" className="size-7 object-contain" />
             <span className="text-sm font-bold" style={{ color: f.col }}>
               {landsOf(game, i)}
             </span>
@@ -736,7 +740,7 @@ function Ending({
   return (
     <div className="fixed inset-0 overflow-y-auto bg-jade-deep text-ink">
       <img
-        src={`/vassalia/end/${camp.id}-${win ? "win" : "lose"}.webp`}
+        src={pub(`/vassalia/end/${camp.id}-${win ? "win" : "lose"}.webp`)}
         alt=""
         className="absolute inset-0 h-full w-full object-cover"
       />
@@ -755,7 +759,7 @@ function Ending({
           {order.map((i, place) => (
             <li key={game.f[i].hid} className="flex items-center gap-3 rounded-xl bg-jade/80 px-3 py-2">
               <span className="w-6 font-display text-gold">{place + 1}</span>
-              <img src={`/vassalia/crests/${game.f[i].hid}.webp`} alt="" className="size-10 object-contain" />
+              <img src={pub(`/vassalia/crests/${game.f[i].hid}.webp`)} alt="" className="size-10 object-contain" />
               <span className="flex-1" style={{ color: game.f[i].col }}>
                 {game.f[i].name}
                 {i === fi ? " (you)" : ""}
