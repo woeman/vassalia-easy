@@ -6,6 +6,7 @@ on:
     paths-ignore:
       - index.html
       - assets/**
+      - media/**
       - .nojekyll
   workflow_dispatch:
 
@@ -35,13 +36,14 @@ jobs:
       - name: Put the site where branch Pages can see it
         run: |
           cp dist-pages/index.html index.html
-          rm -rf assets
-          mkdir -p assets
+          rm -rf assets media
+          mkdir -p assets media
           cp dist-pages/assets/* assets/
+          cp -a public/. media/
           touch .nojekyll
           git config user.email "woeman@users.noreply.github.com"
           git config user.name "woeman"
-          git add index.html assets .nojekyll
+          git add index.html assets media .nojekyll
           if git diff --cached --quiet; then
             echo "pages files unchanged"
           else
