@@ -22,7 +22,7 @@ function admin(f){return Math.max(0,holdings(f).length-2)}
 function landUpkeep(f,p){return p.upkeep+(connected(f,p)?0:2)}
 function net(f,p){return p.yield+p.market*2-landUpkeep(f,p)}
 function income(f){return holdings(f).length?2+holdings(f).reduce((a,p)=>a+net(f,p),0)+realms[f].treaties.size-admin(f)*2:0}
-function scores(f){let mine=holdings(f),r=realms[f];return {prosperity:mine.reduce((a,p)=>a+p.market*3,0)+r.treaties.size*2,culture:mine.reduce((a,p)=>a+p.culture*4,0)+r.treaties.size*2,dominion:mine.length*3+mine.filter(p=>p.capital&&p.capital!==f).length*3};}
+function scores(f){let mine=holdings(f),r=realms[f];if(!mine.length)return {prosperity:0,culture:0,dominion:0};return {prosperity:mine.reduce((a,p)=>a+p.market*3,0)+r.treaties.size*2+Math.min(9,Math.floor(r.gold/4)),culture:mine.reduce((a,p)=>a+p.culture*4,0)+r.treaties.size*2,dominion:mine.length*3+mine.filter(p=>p.capital&&p.capital!==f).length*3};}
 const routes=[{key:"prosperity",name:"Prosperity",symbol:"⚖",target:18},{key:"culture",name:"Renown",symbol:"✦",target:16},{key:"dominion",name:"Dominion",symbol:"♜",target:15}];
 function scoutStatus(f,p){let n=realms[f].scouts[p.id];return n===undefined?0:n>=round?1:2}
 function claimCost(p){return 4+p.upkeep+p.risk}
@@ -39,13 +39,13 @@ function actionsFor(f,p){let r=realms[f],a=[];function push(type,label,desc,cost
   else push("claim","Claim province",fmt(p.yield-p.upkeep-(holdings(f).length>=2?2:0))+" net / round",claimCost(p),near,"Border required");
  }else{
   let near=adjacent(f,p),used=r.treaties.has(p.owner),target=p.owner;
-  push("treaty",used?"Trade established":"Trade pact",used?"+1 income each round":"+1 income · +2 renown",4,near&&!used&&!realms[target].treaties.has(f),"Requires new neighbour");
+  push("treaty",used?"Trade established":"Trade pact",used?"+1 income each round":"+1 income · +2 trade/renown",4,near&&!used&&!realms[target].treaties.has(f),"Requires new neighbour");
   const unit=attacker(f,p);push("attack","Lay siege",unit?"Attack from "+unit.name:round<4?"Sieges open round 4":"Stronger adjacent garrison needed",4,!!unit&&!r.treaties.has(target)&&!realms[target].treaties.has(f),"Defended / allied");
  }
  return a;
 }
 const icon={market:"⚖",fort:"♜",culture:"✦",scout:"⌖",survey:"⌖",claim:"⚑",treaty:"◇",attack:"⚔"};
-function explain(a){switch(a.type){case"market":return "Market: more income.";case"fort":return "Walls protect the realm.";case"culture":return "Renown without new land.";case"scout":return "Scout before committing.";case"claim":return "This province is worth its cost.";case"treaty":return "Trade, not conquest.";case"attack":return "A weaker rival border.";default:return a.label;}}
+function explain(a){switch(a.type){case"market":return "Market: more income.";case"fort":return "Walls protect the realm.";case"culture":return "Renown without new land.";case"scout":return "Scout before committing.";case"claim":return "Claim: "+a.desc+".";case"treaty":return "Trade, not conquest.";case"attack":return "A weaker rival border.";default:return a.label;}}
 function perform(f,p,type,visual=true){const a=actionsFor(f,p).find(x=>x.type===type);if(!a?.valid)return false;let r=realms[f];r.gold-=a.cost;r.orders--;
  switch(type){
  case"market":p.market++;break;case"fort":p.fort++;break;case"culture":p.culture++;break;
@@ -56,12 +56,12 @@ function perform(f,p,type,visual=true){const a=actionsFor(f,p).find(x=>x.type===
  }
  if(type!=="scout"&&type!=="treaty")rebuild(p,visual);refreshOwner(p);if(visual){selected=p.id;notify(p.name+" · "+explain(a));}renderUI();return true;
 }
-function choice(f){let r=realms[f],mine=holdings(f);if(!mine.length||r.orders<=0)return null;let list=lands.flatMap(p=>actionsFor(f,p)).filter(a=>a.valid);let best=null,v=-Infinity;for(const a of list){let p=a.p,score=0;switch(a.type){
+function choice(f){let r=realms[f],mine=holdings(f);if(!mine.length||r.orders<=0)return null;if(r.style==="prosperity"&&round>=3&&scores(f).prosperity>=routes[0].target-2&&!mine.some(p=>neighbors(p).some(q=>q.owner&&q.owner!==f&&q.fort>p.fort)))return null;let list=lands.flatMap(p=>actionsFor(f,p)).filter(a=>a.valid);let best=null,v=-Infinity;for(const a of list){let p=a.p,score=0;switch(a.type){
  case"market":score=(round<7?10:4)+(r.style==="prosperity"?4:0)+(p.market===0?1:0);break;
  case"fort":score=(p.fort===0?10:4)+(r.style==="dominion"?8:0)+(neighbors(p).some(q=>q.owner&&q.owner!==f&&q.fort>p.fort)?6:0);break;
  case"culture":score=5+(r.style==="culture"?12:0)+(round>=6?3:0);break;
- case"scout":score=4+(r.style==="dominion"?6:0)+(p.yield-p.upkeep)*1.3-(mine.length>=2?3:0);break;
- case"claim":score=6+(p.yield-p.upkeep)*3+(r.style==="dominion"?5:0)-(mine.length>=2?6:0);if(p.yield-p.upkeep-(mine.length>=2?2:0)<0&&r.style!=="dominion")score-=12;break;
+ case"scout":score=4+(r.style==="dominion"?6:0)+(r.style==="prosperity"?4:0)-(mine.length>=2?3:0);break;
+ case"claim":score=6+(p.yield-p.upkeep)*3+(r.style==="dominion"?5:0)+(r.style==="prosperity"?4:0)-(mine.length>=2?6:0);if(p.yield-p.upkeep-(mine.length>=2?2:0)<0&&r.style!=="dominion")score-=12;break;
  case"treaty":score=7+(r.style==="culture"?5:0)+(r.style==="prosperity"?4:0);break;
  case"attack":score=4+(r.style==="dominion"?18:0);break;
  }score+=Math.sin(round*13+f*7+p.id*11)*.4;if(score>v){v=score;best=a}}
@@ -211,7 +211,7 @@ function renderUI(){const p=lands[selected],r=realms[1],own=p.owner===1,scout=sc
 function showDialog(html){$("modalContent").innerHTML=html;if(!$("modal").open)$("modal").showModal()}
 function closeDialog(){if($("modal").open)$("modal").close()}
 function scoreTable(){return '<div class="scoreline"><small>Realm</small><small>Trade</small><small>Renown</small><small>Land</small></div>'+[1,2,3].map(f=>{let s=scores(f);return '<div class="scoreline"><span>'+factions[f].name+'</span><span>'+s.prosperity+'/18</span><span>'+s.culture+'/16</span><span>'+s.dominion+'/15</span></div>'}).join("")}
-function showStandings(){showDialog('<h2>Paths to victory</h2>'+scoreTable()+'<h3>Prosperity</h3><p>Markets +3; trade pacts +2. Reach 18.</p><h3>Renown</h3><p>Religious buildings +4; trade pacts +2. Reach 16.</p><h3>Dominion</h3><p>Provinces +3; rival capitals +3 extra. Reach 15.</p><p>Each round ends with a victory check. After ten rounds, the highest combined progress wins.</p><button id="closeModal">Return to realm</button>');$("closeModal").onclick=closeDialog}
+function showStandings(){showDialog('<h2>Paths to victory</h2>'+scoreTable()+'<h3>Prosperity</h3><p>Markets +3; pacts +2; every 4 gold held +1 (max 9). Reach 18.</p><h3>Renown</h3><p>Religious buildings +4; trade pacts +2. Reach 16.</p><h3>Dominion</h3><p>Provinces +3; rival capitals +3 extra. Reach 15.</p><p>Each round ends with a victory check. After ten rounds, the highest combined progress wins.</p><button id="closeModal">Return to realm</button>');$("closeModal").onclick=closeDialog}
 function showResults(f,route){showDialog('<h2>'+factions[f].name+' prevails</h2><p>'+route+' victory · Round '+round+'</p>'+scoreTable()+'<button id="again">New kingdom</button><button id="viewRealm">View finished realm</button>');$("again").onclick=()=>location.reload();$("viewRealm").onclick=closeDialog}
 function start(watch){started=true;watching=watch;document.body.classList.remove("menu-open");$("overlay").classList.add("hidden");$("mapnote").textContent="Tap a province · Drag to orbit";requestAnimationFrame(()=>{resize();renderUI()});if(watch){$("watchbar").classList.add("active");$("watchtext").textContent="The realm begins.";paused=false;scheduleWatch(1200)}}
 function scheduleWatch(ms=2300){clearTimeout(watchTimer);if(watching&&!paused&&!finished)watchTimer=setTimeout(watchStep,ms/speed)}
