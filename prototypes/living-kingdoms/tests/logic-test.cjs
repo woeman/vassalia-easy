@@ -12,9 +12,13 @@ vm.runInContext(fs.readFileSync(path.join(__dirname,'../game.js'),'utf8'),c);
 function test(code){return vm.runInContext(code,c)}
 assert.equal(test("world.children.length>30"),true);
 assert.equal(test("lands.every(p=>p.polygon.length>=3&&p.decor&&p.ground&&p.label)"),true);
-test("started=true; round=1");
+test("started=true; round=1; globalThis.baseStage=lands[4].stages.get('base'); globalThis.watchtowerStage=lands[4].stages.get('fort1')");
 assert.equal(test("perform(1,lands[4],'fort',true)"),true);
 assert.equal(test("lands[4].fort"),2);
+assert.equal(test("lands[4].stages.get('base')===baseStage && lands[4].stages.get('fort1')===watchtowerStage"),true);
+assert.equal(test("lands[4].stages.get('fort2').position.y<0"),true);
+assert.equal(test("camZoom>=3.15"),true);
+test("animate(1500)");assert.equal(test("lands[4].stages.get('fort2').position.y"),0);
 assert.equal(test("perform(1,lands[4],'market',true)"),true);
 assert.equal(test("realms[1].orders"),0);
 assert.equal(test("perform(1,lands[4],'culture',true)"),false);
