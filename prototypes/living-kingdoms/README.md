@@ -26,3 +26,12 @@ Browser QA: actual cloud browser desktop and 390px-wide portrait layout tested o
 The direction is deliberately a relief / illuminated atlas with restrained greens, parchment, and heraldic metal. The procedural world currently uses modest low-poly geometry; the next artistic pass should bring highly crafted stone/timber asset detail and lighting closer to the agreed premium miniature aesthetic. New 3D assets are provisional and do not replace any original game's models.
 
 For a phone-width browser review append ?phone=1; ordinary mode adapts automatically to viewport width.
+
+## Living Kingdoms II — the medieval atlas pass
+
+- A smoother heightfield with flatter settlement shelves, raised uplands, a river away from the towns, a Westmere lake, varied woodland and more coherent roads. The layout remains the same nine provinces and the same economic rules.
+- New original geometric architecture: half-timbered cottages with roof courses and chimneys, a stone-paved town square/well, stall awnings and merchant guild, fortified masonry rings, gatehouse, watchtower, crenellated keep, and chapel / abbey / cathedral silhouettes.
+- The permanent stages of buildings are now separate batched groups. Newly unlocked structures emerge from the ground over one second; unrelated structures remain stationary. Losing a tier removes its stage. The camera eases in after an investment and can be reset to the full atlas. Upgrades are not cosmetic-only: they continue to cost orders and money and contribute to the original independent victory routes.
+- A regression test checks the stable identity of existing buildings through the stone-wall upgrade, that the new group begins below the ground and settles at its final height, and that focus zoom is requested. The tall-strategy win remains round 6 with a single holding. These are scene-graph and gameplay tests, not a frame-rate benchmark.
+
+Art is still procedural, not scanned or hand-textured production assets. The enhanced geometry will need real-device WebGL performance and touch testing; software fallback is deliberately retained for lower capability browsers.
