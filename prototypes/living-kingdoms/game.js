@@ -79,6 +79,40 @@ function endRound(){if(finished||!started)return;for(let f of [2,3])for(let i=0;
 function notify(s){if(watching)return;$("notice").textContent=s;$("notice").classList.add("show");clearTimeout(delayNotice);delayNotice=setTimeout(()=>$("notice").classList.remove("show"),2200)}
 // Scenic geometry
 let scene,camera,renderer,world,labels=$("labels"),map=$("map"),camAngle=.52,camZoom=1,focus=new T.Vector3(),camTarget=new T.Vector3(),baseSize=18.1,worldTime=0,animated=[],scoutFlights=[],tradeGroup;
+// Canvas fallback: projects the very same world-space mesh triangles through
+// the orthographic camera. No sprite map, no separate game state.
+let software=false;
+class ReliefRenderer {
+ constructor(){this.domElement=document.createElement("canvas");this.ctx=this.domElement.getContext("2d",{alpha:false});this.shadowMap={};this.ratio=1;this.last=0}
+ setPixelRatio(n){this.ratio=Math.min(n,1.15)}
+ setSize(w,h){if(this.domElement.width!==Math.round(w*this.ratio)||this.domElement.height!==Math.round(h*this.ratio)){this.domElement.width=Math.round(w*this.ratio);this.domElement.height=Math.round(h*this.ratio)}}
+ render(scene,camera){
+  let now=performance.now();if(now-this.last<105)return;this.last=now;
+  const c=this.ctx,w=this.domElement.width,h=this.domElement.height;if(w<1||h<1)return;
+  scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);
+  const vp=new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),faces=[];
+  const scale=w*.5,sy=h*.5,light=new T.Vector3(-.4,.8,.42).normalize();
+  scene.traverse(o=>{
+   if(!o.isMesh||!o.visible||!o.geometry?.attributes?.position||o.geometry.parameters?.width===75)return;
+   const g=o.geometry,pa=g.attributes.position.array,na=g.attributes.normal?.array,ca=g.attributes.color?.array,idx=g.index?.array;
+   const m=new T.Matrix4().multiplyMatrices(vp,o.matrixWorld).elements,nmat=new T.Matrix3().getNormalMatrix(o.matrixWorld).elements;
+   let xx=new Float32Array(pa.length/3),yy=new Float32Array(pa.length/3),zz=new Float32Array(pa.length/3);
+   for(let i=0,j=0;i<pa.length;i+=3,j++){let x=pa[i],y=pa[i+1],z=pa[i+2];xx[j]=(m[0]*x+m[4]*y+m[8]*z+m[12]+1)*scale;yy[j]=(1-(m[1]*x+m[5]*y+m[9]*z+m[13]))*sy;zz[j]=m[2]*x+m[6]*y+m[10]*z+m[14]}
+   const base=o.material.color||new T.Color(0xffffff), len=idx?idx.length:xx.length;
+   for(let k=0;k<len;k+=3){let a=idx?idx[k]:k,b=idx?idx[k+1]:k+1,d=idx?idx[k+2]:k+2,x1=xx[a],x2=xx[b],x3=xx[d],y1=yy[a],y2=yy[b],y3=yy[d];let signed=(x2-x1)*(y3-y1)-(y2-y1)*(x3-x1);if(Math.abs(signed)<.18||(signed>0&&o.material.side!==T.DoubleSide))continue;
+    if(Math.max(x1,x2,x3)<0||Math.min(x1,x2,x3)>w||Math.max(y1,y2,y3)<0||Math.min(y1,y2,y3)>h)continue;
+    let nx=0,ny=1,nz=0;if(na){let x=(na[a*3]+na[b*3]+na[d*3])/3,y=(na[a*3+1]+na[b*3+1]+na[d*3+1])/3,z=(na[a*3+2]+na[b*3+2]+na[d*3+2])/3;nx=nmat[0]*x+nmat[3]*y+nmat[6]*z;ny=nmat[1]*x+nmat[4]*y+nmat[7]*z;nz=nmat[2]*x+nmat[5]*y+nmat[8]*z;let l=Math.hypot(nx,ny,nz)||1;nx/=l;ny/=l;nz/=l}
+    let illumination=.54+.47*Math.max(0,nx*light.x+ny*light.y+nz*light.z)+.12*Math.max(0,ny);let rr=base.r,gg=base.g,bb=base.b;if(ca){rr*=ca[a*3];gg*=ca[a*3+1];bb*=ca[a*3+2]}
+    const quant=v=>clamp(Math.round(v*illumination*255/3)*3,0,255);const color=(quant(rr)<<16)|(quant(gg)<<8)|quant(bb);
+    faces.push({x1,y1,x2,y2,x3,y3,z:(zz[a]+zz[b]+zz[d])/3,color});
+   }
+  });
+  let grad=c.createRadialGradient(w*.43,h*.42,0,w*.5,h*.48,Math.max(w,h)*.8);grad.addColorStop(0,"#5f8383");grad.addColorStop(.5,"#355960");grad.addColorStop(1,"#263e43");c.fillStyle=grad;c.fillRect(0,0,w,h);
+  faces.sort((a,b)=>b.z-a.z);
+  let previous=-1;for(const f of faces){if(f.color!==previous){let color="#"+f.color.toString(16).padStart(6,"0");c.fillStyle=color;c.strokeStyle=color;previous=f.color}c.beginPath();c.moveTo(f.x1,f.y1);c.lineTo(f.x2,f.y2);c.lineTo(f.x3,f.y3);c.closePath();c.fill();c.lineWidth=.55;c.stroke()}
+ }
+}
+
 const colors={grass:0x7e8c5a,stone:0xb9ac90,sand:0xb29b70,wood:0x6f5039,timber:0x584232,roof:0x875749,slate:0x4e6268,water:0x456e76};
 const matCache=new Map(),geoCache=new Map();
 function material(c){let m=matCache.get(c);if(!m){m=new T.MeshStandardMaterial({color:c,roughness:.93,metalness:0});matCache.set(c,m)}return m}
@@ -86,7 +120,7 @@ function blank(){return new T.Group()}
 function mesh(parent,geo,col,x,y,z,rx=0,ry=0,rz=0){let m=new T.Mesh(geo,typeof col==="number"?material(col):col);m.position.set(x,y,z);m.rotation.set(rx,ry,rz);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m}
 function box(g,w,h,d,c,x,y,z,ry=0){let k="b"+[w,h,d].join(",");if(!geoCache.has(k))geoCache.set(k,new T.BoxGeometry(w,h,d));return mesh(g,geoCache.get(k),c,x,y,z,0,ry)}
 function cylinder(g,r1,r2,h,c,x,y,z,sides=10){let k="c"+[r1,r2,h,sides].join(",");if(!geoCache.has(k))geoCache.set(k,new T.CylinderGeometry(r1,r2,h,sides));return mesh(g,geoCache.get(k),c,x,y,z)}
-function sphere(g,r,c,x,y,z,sx=1,sy=1,sz=1){let k="s"+r;if(!geoCache.has(k))geoCache.set(k,new T.IcosahedronGeometry(r,1));let m=mesh(g,geoCache.get(k),c,x,y,z);m.scale.set(sx,sy,sz);return m}
+function sphere(g,r,c,x,y,z,sx=1,sy=1,sz=1){let k="s"+r;if(!geoCache.has(k))geoCache.set(k,new T.IcosahedronGeometry(r,software?0:1));let m=mesh(g,geoCache.get(k),c,x,y,z);m.scale.set(sx,sy,sz);return m}
 function roof(g,w,d,h,c,x,y,z){const k="r"+[w,d,h].join(",");if(!geoCache.has(k)){let a=w/2,b=d/2;let pts=[[-a,0,-b],[a,0,-b],[0,h,-b],[-a,0,b],[a,0,b],[0,h,b]];let verts=[];for(let i of [0,2,1,3,4,5,0,3,5,0,5,2,1,2,5,1,5,4,0,1,4,0,4,3])verts.push(...pts[i]);let geo=new T.BufferGeometry();geo.setAttribute("position",new T.Float32BufferAttribute(verts,3));geo.computeVertexNormals();geoCache.set(k,geo)}return mesh(g,geoCache.get(k),c,x,y,z)}
 function batch(group){group.updateMatrixWorld(true);let by=new Map(),inverse=group.matrixWorld.clone().invert(),old=[];group.traverse(o=>{if(o.isMesh){old.push(o);let g=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone();let m=inverse.clone().multiply(o.matrixWorld);g.applyMatrix4(m);let rec=by.get(o.material)||{p:[],n:[]};rec.p.push(...g.attributes.position.array);rec.n.push(...g.attributes.normal.array);by.set(o.material,rec);g.dispose()}});for(let o of [...group.children])group.remove(o);for(let [m,b] of by){let g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(b.p,3));g.setAttribute("normal",new T.Float32BufferAttribute(b.n,3));let o=new T.Mesh(g,m);o.castShadow=o.receiveShadow=true;group.add(o)}return group}
 function disposeBatch(g){g.traverse(o=>{if(o.isMesh&&o.geometry&&!Array.from(geoCache.values()).includes(o.geometry))o.geometry.dispose()});g.removeFromParent()}
@@ -96,7 +130,7 @@ function height(x,z){let hill=.21*Math.sin(x*.75+z*.31)+.17*Math.cos(z*1.05-x*.3
 function clip(poly,px,pz,qx,qz){let a=qx-px,b=qz-pz,c=(qx*qx+qz*qz-px*px-pz*pz)/2;let out=[];for(let i=0;i<poly.length;i++){let s=poly[i],e=poly[(i+1)%poly.length],ds=a*s[0]+b*s[1]-c,de=a*e[0]+b*e[1]-c;if(ds<=0)out.push(s);if((ds<=0)!==(de<=0)){let t=ds/(ds-de);out.push([s[0]+(e[0]-s[0])*t,s[1]+(e[1]-s[1])*t])}}return out}
 function inside(poly,x,z){let s=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){let a=poly[i],b=poly[j];if(((a[1]>z)!==(b[1]>z))&&(x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0]))s=!s}return s}
 function terrainColor(x,z){let c=new T.Color(0x79875b);let r=Math.sin(x*4.1+z*.3)*Math.cos(z*4.5)+Math.sin(x*11.3+z*13.3)*.35;let river=Math.abs(x-riverX(z));c.offsetHSL(0,.025*r,.045*r);if(river<.55)c.lerp(new T.Color(0x9c9571),(.55-river)/.55*.7);return c}
-function terrain(p){const pos=[],cols=[];function tri(a,b,c,n){if(n){let m=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2],ab=m(a,b),bc=m(b,c),ca=m(c,a);tri(a,ab,ca,n-1);tri(ab,b,bc,n-1);tri(ca,bc,c,n-1);tri(ab,bc,ca,n-1);return}for(let v of [a,c,b]){let y=height(v[0],v[1]),co=terrainColor(v[0],v[1]);pos.push(v[0],y,v[1]);cols.push(co.r,co.g,co.b)}}for(let i=0;i<p.polygon.length;i++)tri([p.x,p.z],p.polygon[i],p.polygon[(i+1)%p.polygon.length],4);let g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(pos,3));g.setAttribute("color",new T.Float32BufferAttribute(cols,3));g.computeVertexNormals();let o=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:1}));o.receiveShadow=true;world.add(o);o.userData.id=p.id;p.ground=o;}
+function terrain(p){const pos=[],cols=[];function tri(a,b,c,n){if(n){let m=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2],ab=m(a,b),bc=m(b,c),ca=m(c,a);tri(a,ab,ca,n-1);tri(ab,b,bc,n-1);tri(ca,bc,c,n-1);tri(ab,bc,ca,n-1);return}for(let v of [a,c,b]){let y=height(v[0],v[1]),co=terrainColor(v[0],v[1]);pos.push(v[0],y,v[1]);cols.push(co.r,co.g,co.b)}}for(let i=0;i<p.polygon.length;i++)tri([p.x,p.z],p.polygon[i],p.polygon[(i+1)%p.polygon.length],software?3:4);let g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(pos,3));g.setAttribute("color",new T.Float32BufferAttribute(cols,3));g.computeVertexNormals();let o=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:1}));o.receiveShadow=true;world.add(o);o.userData.id=p.id;p.ground=o;}
 function ribbon(g,pts,width,col,offset=.025){let verts=[];for(let i=0;i<pts.length-1;i++){let a=pts[i],b=pts[i+1],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz),iX=-dz/l*width/2,iZ=dx/l*width/2;let p=[[a[0]+iX,a[1]+iZ],[a[0]-iX,a[1]-iZ],[b[0]+iX,b[1]+iZ],[b[0]-iX,b[1]-iZ]];for(let j of [0,2,1,1,2,3])verts.push(p[j][0],height(p[j][0],p[j][1])+offset,p[j][1])}let geo=new T.BufferGeometry();geo.setAttribute("position",new T.Float32BufferAttribute(verts,3));geo.computeVertexNormals();let m=new T.Mesh(geo,new T.MeshStandardMaterial({color:col,side:T.DoubleSide,roughness:.9}));m.receiveShadow=true;g.add(m);return m}
 function path(a,b,curv=.15){let pts=[];for(let i=0;i<=28;i++){let t=i/28;pts.push([a.x+(b.x-a.x)*t+Math.sin(t*Math.PI)*curv,a.z+(b.z-a.z)*t+Math.sin(t*Math.PI)*curv*.5])}return pts}
 function tree(g,x,z,size,random){let y=height(x,z);cylinder(g,.029*size,.05*size,.46*size,0x634b35,x,y+.23*size,z,6);if(random()<.55){for(let i=0;i<3;i++)cylinder(g,0,.28*size*(1-i*.17),.55*size,[0x465d43,0x4e6947,0x62734b][i],x,y+(.47+i*.2)*size,z,8)}else{sphere(g,.35*size,0x536a42,x,y+.62*size,z,1,.9,.85);sphere(g,.23*size,0x6e7e4c,x+.13*size,y+.78*size,z-.04)}}
@@ -135,7 +169,7 @@ function refreshOwner(p){if(p.outline)disposeBatch(p.outline);const g=blank();wo
 function redrawTrade(){if(!world)return;if(tradeGroup)disposeBatch(tradeGroup);tradeGroup=blank();world.add(tradeGroup);for(let f of [1,2,3])for(let q of realms[f].treaties)if(f<q){let a=holdings(f)[0],b=holdings(q)[0];if(a&&b){let pts=path(a,b,.3);for(let i=0;i<pts.length-1;i+=3)ribbon(tradeGroup,[pts[i],pts[Math.min(pts.length-1,i+1)]],.056,0xd4ae57,.12)}}}
 function launchScout(f,p){let from=neighbors(p).find(q=>q.owner===f);if(!from)return;let g=blank();world.add(g);person(g,0,0,factions[f].color);scoutFlights.push({g,from,p,t:performance.now()})}
 function initWorld(){scene=new T.Scene();scene.background=new T.Color(0x314d50);scene.fog=new T.Fog(0x314d50,32,70);camera=new T.OrthographicCamera(-10,10,10,-10,.1,100);
- renderer=new T.WebGLRenderer({antialias:true,alpha:false,powerPreference:"high-performance"});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputEncoding=T.sRGBEncoding;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;map.prepend(renderer.domElement);
+ try{renderer=new T.WebGLRenderer({antialias:true,alpha:false,powerPreference:"high-performance"})}catch(e){software=true;renderer=new ReliefRenderer();console.info("Using the software 3D renderer.")}renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputEncoding=T.sRGBEncoding;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;map.prepend(renderer.domElement);
  scene.add(new T.HemisphereLight(0xffe7bc,0x647b85,1.8));let sun=new T.DirectionalLight(0xffe1af,2.5);sun.position.set(-8,16,5);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-11;sun.shadow.camera.right=11;sun.shadow.camera.top=11;sun.shadow.camera.bottom=-11;sun.shadow.bias=-.0009;scene.add(sun);
  world=blank();scene.add(world);let sea=new T.Mesh(new T.PlaneGeometry(75,75),new T.MeshStandardMaterial({color:0x3e6c76,roughness:.62,metalness:.06}));sea.rotation.x=-Math.PI/2;sea.position.y=-.42;sea.receiveShadow=true;scene.add(sea);
  // Brass-edged relief island: irregular coast with earth cross-section.
